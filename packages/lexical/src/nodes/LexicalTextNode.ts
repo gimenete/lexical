@@ -67,7 +67,11 @@ import {
   type RangeSelection,
   type TextPointType,
 } from '../LexicalSelection';
-import {errorOnReadOnly} from '../LexicalUpdates';
+import {
+  errorOnReadOnly,
+  getActiveEditor,
+  getActiveEditorState,
+} from '../LexicalUpdates';
 import {
   $applyNodeReplacement,
   $getCompositionKey,
@@ -380,6 +384,37 @@ export function $isInlineFormattable(
   node: (LexicalNode & {__isInlineFormattable?: unknown}) | null | undefined,
 ): node is LexicalNode & InlineFormattableNode {
   return node != null && node.__isInlineFormattable === true;
+}
+
+/**
+ * Record which node the parts of a split came from (see
+ * EditorState#_splitNodes), while the editor records moves.
+ */
+function $recordTextSplit(source: NodeKey, parts: TextNode[]): void {
+  const editor = getActiveEditor();
+  if (!editor._recordNodeMoves) {
+    return;
+  }
+  const prevNodeMap = editor._editorState._nodeMap;
+  const editorState = getActiveEditorState();
+  const splitNodes = (editorState._splitNodes ||= new WeakMap());
+  let splits = splitNodes.get(prevNodeMap);
+  if (splits === undefined) {
+    splits = new Map();
+    splitNodes.set(prevNodeMap, splits);
+  }
+  // A part of a part this update made counts from the node first cut.
+  const from = splits.get(source);
+  let offset = 0;
+  for (const part of parts) {
+    if (part.__key !== source) {
+      splits.set(
+        part.__key,
+        from === undefined ? [source, offset] : [from[0], from[1] + offset],
+      );
+    }
+    offset += part.__text.length;
+  }
 }
 
 /** @noInheritDoc */
@@ -1102,6 +1137,7 @@ export class TextNode extends LexicalNode implements InlineFormattableNode {
       textSize = nextTextSize;
       splitNodes.push(sibling);
     }
+    $recordTextSplit(key, splitNodes);
 
     // Move the selection to the best location in the split string.
     // The end point is always left-biased, and the start point is

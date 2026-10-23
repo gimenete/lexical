@@ -153,6 +153,17 @@ export class EditorState {
    * @internal
    */
   _movedNodes: null | WeakMap<NodeMap, Set<NodeKey>>;
+  /**
+   * Text nodes a split made during the update (see TextNode#splitText),
+   * keyed by the previous node map like `_movedNodes`: for each, the node it
+   * was split from and the offset in that node's text where it starts (a
+   * part of such a part counts from the node the first split cut). Recorded
+   * only while the editor records moves (`_recordNodeMoves`): the Yjs 14
+   * binding uses it to keep the characters of the part that Lexical's
+   * normalization merged into another node.
+   * @internal
+   */
+  _splitNodes: null | WeakMap<NodeMap, Map<NodeKey, [NodeKey, number]>>;
   _selection: null | BaseSelection;
   _flushSync: boolean;
   _readOnly: boolean;
@@ -173,6 +184,7 @@ export class EditorState {
   ) {
     this._nodeMap = nodeMap;
     this._movedNodes = null;
+    this._splitNodes = null;
     this._selection = selection || null;
     this._flushSync = false;
     this._readOnly = false;
